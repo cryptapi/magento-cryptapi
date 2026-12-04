@@ -57,20 +57,27 @@ class CryptapiConfigProvider implements ConfigProviderInterface
         $cached = $this->cache->load($cacheKey);
         $available_cryptos = $cached ? $this->serializer->unserialize($cached) : null;
 
-        if (empty($available_cryptos) || !is_array($available_cryptos)) {
-            $available_cryptos = CryptAPIHelper::get_supported_coins();
-
-            // A failed lookup is not cached, or checkout would stay broken until the cache expires.
-            if (empty($available_cryptos)) {
-                return [];
+        // An empty list is a valid entry too: it means the last lookup failed.
+        if (!is_array($available_cryptos)) {
+            try {
+                $available_cryptos = CryptAPIHelper::get_supported_coins();
+            } catch (\Throwable $e) {
+                $available_cryptos = null;
             }
 
+            // Keep a failed lookup for only 5 minutes: long enough that an outage
+            // doesn't send every checkout load to the API (each try can wait 20 s),
+            // short enough that checkout recovers soon after the API does.
             $this->cache->save(
-                $this->serializer->serialize($available_cryptos),
+                $this->serializer->serialize($available_cryptos ?: []),
                 $cacheKey,
                 [$cacheTag],
-                86400
+                $available_cryptos ? 86400 : 300
             );
+        }
+
+        if (empty($available_cryptos)) {
+            return [];
         }
 
         $selected = json_decode((string)$this->scopeConfig->getValue('payment/cryptapi/supported_cryptocurrencies/cryptocurrencies', \Magento\Store\Model\ScopeInterface::SCOPE_STORE), true);

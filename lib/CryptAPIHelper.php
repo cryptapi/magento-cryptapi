@@ -150,6 +150,12 @@ class CryptAPIHelper
 
             $base_ticker = "{$chain}_";
             foreach ($data as $token => $subdata) {
+                // Skip anything that isn't a coin, such as strings in an
+                // error reply.
+                if (!is_array($subdata)) {
+                    continue;
+                }
+
                 $chain_upper = strtoupper($chain);
 
                 $coins[$base_ticker . $token] = "{$subdata['coin']} ({$chain_upper})";
